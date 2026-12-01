@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lights Out</title>
+  <link rel="stylesheet" href="style.css">
+  <style>:root { --bg: #14161c; --accent: #ffcf4a; }</style>
+</head>
+<body>
+  <main id="game-container">
+    <canvas id="game" aria-label="Lights Out game area"></canvas>
+
+    <div class="topbar">
+      <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause"></button>
+      <button id="mute-btn" class="icon-btn" type="button" aria-label="Mute"></button>
+    </div>
+
+    <!-- Menu / pausa / fine partita -->
+    <div id="overlay" class="overlay">
+      <div class="overlay-content">
+        <h1 id="overlay-title"></h1>
+        <p id="overlay-text"></p>
+        <div id="overlay-choices"></div>
+        <div id="overlay-buttons"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Percorsi SEMPRE relativi: il gioco viene pubblicato in /<nome-repo>/play/ -->
+  <script>window.PP_INFO = {"howToPlay": "Tap a button to flip it and its four neighbours. Turn every light off to clear the level. Fewer moves earn more stars: matching the par gives three. Use Hint to highlight a useful button, Undo to take back a press, or Restart to start the level again.", "controls": [{"input": "Tap / Click", "action": "Press a button"}, {"input": "Arrow keys + Space", "action": "Move and press"}, {"input": "Z", "action": "Undo"}, {"input": "Esc / P", "action": "Pause"}], "tips": ["Pressing a button twice undoes it, so each button needs at most one press.", "The order of presses does not matter, only which buttons you press.", "Chase the lights: press the button below every lit light, row by row, down to the bottom.", "A hint costs one move, so use it wisely if you want three stars."]};</script>
+  <script src="kit.js"></script>
+  <script src="art.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
