@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Lights Out",
   "description": "Press glowing buttons to switch them and their neighbours, and turn every light off in as few moves as possible. Free in your browser.",
-  "about": "Lights Out is a classic logic puzzle with a simple twist. You face a panel of glowing glass buttons on a brushed metal plate, some lit and some dark. Pressing any button flips it, and also flips the buttons directly above, below, left and right of it. The goal is to switch every light off.\n\nIt sounds easy, but every press changes several lights at once, so lights you have already turned off keep coming back on. The trick is to think in patterns: pressing the same button twice cancels out, the order of presses does not matter, and a smart technique called chasing the lights lets you push the problem down row by row.\n\nEach level is built so that it can always be solved, and comes with a par: the number of presses needed by the solution. Match it for three stars. There are endless levels on the classic five-by-five panel and on a bigger seven-by-seven one, and a hint button shows a useful press when you are stuck.",
-  "howToPlay": "Tap a button to flip it and its four neighbours. Turn every light off to clear the level. Fewer moves earn more stars: matching the par gives three. Use Hint to highlight a useful button, Undo to take back a press, or Restart to start the level again.",
+  "about": "Lights Out is a classic logic puzzle with a simple twist. You face a panel of glowing glass buttons on a brushed metal plate, some lit and some dark. Pressing any button flips it, and also flips the buttons directly above, below, left and right of it. The goal is to switch every light off.\n\nIt sounds easy, but every press changes several lights at once, so lights you have already turned off keep coming back on. The trick is to think in patterns: pressing the same button twice cancels out, the order of presses does not matter, and a smart technique called chasing the lights lets you push the problem down row by row.\n\nEach level is built so that it can always be solved, and comes with a par: the exact minimum number of presses needed to solve it. Match it for three stars. There are endless levels on the classic five-by-five panel and on a bigger seven-by-seven one, and a hint button shows a useful press when you are stuck.",
+  "howToPlay": "Tap a button to flip it and its four neighbours. Turn every light off to clear the level. Fewer moves earn more stars: matching the exact par gives three. Use Hint to highlight a useful button (it costs one move), Undo to take back a press, Restart to start the level again, or Levels to replay an unlocked level.",
   "controls": [
     {
       "input": "Tap / Click",
@@ -16,6 +16,14 @@
     {
       "input": "Z",
       "action": "Undo"
+    },
+    {
+      "input": "H",
+      "action": "Hint (costs one move)"
+    },
+    {
+      "input": "R",
+      "action": "Restart level"
     },
     {
       "input": "Esc / P",
@@ -39,7 +47,7 @@
     },
     {
       "question": "What does par mean?",
-      "answer": "It is the number of presses in a known solution. Solve the level in that many moves or fewer to earn three stars."
+      "answer": "It is the exact minimum number of presses that can solve the level. Solve it in that many moves or fewer to earn three stars."
     }
   ],
   "category": "Puzzle",
@@ -53,11 +61,11 @@
   "author": "PewPlay",
   "playMode": "SinglePlayer",
   "orientation": "any",
-  "cover": "cover.jpg",
+  "cover": "cover.png",
   "screenshots": [
-    "screenshots/1.jpg",
-    "screenshots/2.jpg",
-    "screenshots/3.jpg"
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
   ],
   "added": "2026-12-01",
   "draft": false

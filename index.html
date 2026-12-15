@@ -1,36 +1,142 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161c">
   <title>Lights Out</title>
+  <script src="ui/pewplay-theme.js"></script>
+  <link rel="stylesheet" href="ui/pewplay-ui.css">
   <link rel="stylesheet" href="style.css">
-  <style>:root { --bg: #14161c; --accent: #ffcf4a; }</style>
 </head>
 <body>
-  <main id="game-container">
-    <canvas id="game" aria-label="Lights Out game area"></canvas>
+  <!-- Original PewPlay mark: a brushed panel of glass buttons, some lit. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-lights" viewBox="0 0 100 100">
+        <rect width="100" height="100" rx="20" fill="#565e68"/>
+        <rect x="6" y="6" width="88" height="88" rx="15" fill="#7d858f"/>
+        <g>
+          <rect x="14" y="14" width="20" height="20" rx="5" fill="#ffcf4a"/>
+          <rect x="40" y="14" width="20" height="20" rx="5" fill="#2e3440"/>
+          <rect x="66" y="14" width="20" height="20" rx="5" fill="#ffcf4a"/>
+          <rect x="14" y="40" width="20" height="20" rx="5" fill="#2e3440"/>
+          <rect x="40" y="40" width="20" height="20" rx="5" fill="#ffe27a"/>
+          <rect x="66" y="40" width="20" height="20" rx="5" fill="#2e3440"/>
+          <rect x="14" y="66" width="20" height="20" rx="5" fill="#ffcf4a"/>
+          <rect x="40" y="66" width="20" height="20" rx="5" fill="#ffcf4a"/>
+          <rect x="66" y="66" width="20" height="20" rx="5" fill="#2e3440"/>
+        </g>
+        <g fill="#8a5a00" font-family="system-ui,sans-serif" font-size="13" font-weight="800" text-anchor="middle">
+          <text x="24" y="29">★</text><text x="76" y="29">★</text><text x="50" y="55">★</text>
+          <text x="24" y="81">★</text><text x="50" y="81">★</text>
+        </g>
+        <g fill="#7d858f" font-family="system-ui,sans-serif" font-size="12" font-weight="800" text-anchor="middle">
+          <text x="50" y="29">○</text><text x="24" y="55">○</text><text x="76" y="55">○</text><text x="76" y="81">○</text>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
 
-    <div class="topbar">
-      <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause"></button>
-      <button id="mute-btn" class="icon-btn" type="button" aria-label="Mute"></button>
+  <main id="app">
+    <p id="sr-status" class="sr-only" aria-live="polite"></p>
+
+    <div id="hud" class="hidden">
+      <span id="hud-level" class="chip">Level 1</span>
+      <span id="hud-moves" class="chip">0 moves · par 3</span>
+      <span id="hud-lit" class="chip">★ 0 lit</span>
+      <span id="hud-time" class="chip">0:00</span>
     </div>
 
-    <!-- Menu / pausa / fine partita -->
-    <div id="overlay" class="overlay">
-      <div class="overlay-content">
-        <h1 id="overlay-title"></h1>
-        <p id="overlay-text"></p>
-        <div id="overlay-choices"></div>
-        <div id="overlay-buttons"></div>
+    <div id="corner" class="hidden">
+      <button id="btn-pause" class="pp-iconbtn" type="button" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
+      </button>
+      <button id="btn-sound" class="pp-iconbtn" type="button" aria-label="Sound on" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <section id="stage" class="hidden" aria-label="Lights Out panel">
+      <div id="panel">
+        <div id="board" role="group" aria-label="Button panel. Pressing a button flips it and its four neighbours."></div>
+      </div>
+    </section>
+
+    <p id="msg" class="hidden" role="status"></p>
+
+    <nav id="bar" class="hidden" aria-label="Game actions">
+      <button id="btn-undo" class="bar-btn" type="button">Undo</button>
+      <button id="btn-hint" class="bar-btn" type="button">Hint +1</button>
+      <button id="btn-restart" class="bar-btn" type="button">Restart</button>
+      <button id="btn-levels" class="bar-btn" type="button">Levels</button>
+    </nav>
+
+    <section id="start" class="pp-start" aria-labelledby="start-title">
+      <div class="pp-start-inner">
+        <header class="pp-start-head">
+          <svg class="pp-icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-lights"/></svg>
+          <div>
+            <h1 id="start-title" class="pp-start-title">Lights Out</h1>
+            <p class="pp-start-lead">Pressing a button flips it and its four neighbours. Turn every light off, in as few moves as you can.</p>
+          </div>
+        </header>
+
+        <button id="btn-continue" class="pp-btn primary hidden" type="button">Continue level</button>
+
+        <div class="pp-modes">
+          <article class="pp-mode">
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true">
+              <rect width="160" height="90" fill="#3c434d"/>
+              <g>
+                <rect x="52" y="10" width="16" height="16" rx="4" fill="#ffcf4a"/><rect x="72" y="10" width="16" height="16" rx="4" fill="#232833"/><rect x="92" y="10" width="16" height="16" rx="4" fill="#ffcf4a"/>
+                <rect x="52" y="30" width="16" height="16" rx="4" fill="#232833"/><rect x="72" y="30" width="16" height="16" rx="4" fill="#ffe27a"/><rect x="92" y="30" width="16" height="16" rx="4" fill="#232833"/>
+                <rect x="52" y="50" width="16" height="16" rx="4" fill="#ffcf4a"/><rect x="72" y="50" width="16" height="16" rx="4" fill="#ffcf4a"/><rect x="92" y="50" width="16" height="16" rx="4" fill="#232833"/>
+              </g>
+            </svg>
+            <h2 class="pp-mode-title">5 × 5</h2>
+            <p class="pp-mode-text">The classic panel. Endless seeded levels, exact par.</p>
+            <button id="btn-size-0" class="pp-btn primary" type="button">Play 5 × 5</button>
+          </article>
+          <article class="pp-mode">
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true">
+              <rect width="160" height="90" fill="#2b3038"/>
+              <g>
+                <rect x="46" y="8" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="63" y="8" width="13" height="13" rx="3" fill="#232833"/><rect x="80" y="8" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="97" y="8" width="13" height="13" rx="3" fill="#232833"/>
+                <rect x="46" y="25" width="13" height="13" rx="3" fill="#232833"/><rect x="63" y="25" width="13" height="13" rx="3" fill="#ffe27a"/><rect x="80" y="25" width="13" height="13" rx="3" fill="#232833"/><rect x="97" y="25" width="13" height="13" rx="3" fill="#ffcf4a"/>
+                <rect x="46" y="42" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="63" y="42" width="13" height="13" rx="3" fill="#232833"/><rect x="80" y="42" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="97" y="42" width="13" height="13" rx="3" fill="#232833"/>
+                <rect x="46" y="59" width="13" height="13" rx="3" fill="#232833"/><rect x="63" y="59" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="80" y="59" width="13" height="13" rx="3" fill="#232833"/><rect x="97" y="59" width="13" height="13" rx="3" fill="#ffe27a"/>
+              </g>
+            </svg>
+            <h2 class="pp-mode-title">7 × 7</h2>
+            <p class="pp-mode-text">A bigger, trickier panel for patient chasers.</p>
+            <button id="btn-size-1" class="pp-btn primary" type="button">Play 7 × 7</button>
+          </article>
+        </div>
+
+        <p id="record" class="pp-start-foot"></p>
+      </div>
+    </section>
+
+    <div id="overlay" class="pp-overlay hidden">
+      <div class="pp-panel" role="dialog" aria-labelledby="ov-name">
+        <div class="pp-head">
+          <svg class="pp-icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-lights"/></svg>
+          <div id="ov-title" class="pp-eyebrow"></div>
+          <h1 id="ov-name" class="pp-title">Lights Out</h1>
+        </div>
+        <p id="ov-text" class="pp-text"></p>
+        <div id="level-grid" class="hidden" aria-label="Choose a level"></div>
+        <div id="actions" class="pp-actions">
+          <button id="ov-primary" class="pp-btn primary" type="button">Resume</button>
+          <button id="ov-secondary" class="pp-btn" type="button">Restart level</button>
+          <button id="ov-menu" class="pp-btn" type="button">Main menu</button>
+        </div>
       </div>
     </div>
+    <div id="confetti" aria-hidden="true"></div>
   </main>
 
-  <!-- Percorsi SEMPRE relativi: il gioco viene pubblicato in /<nome-repo>/play/ -->
-  <script>window.PP_INFO = {"howToPlay": "Tap a button to flip it and its four neighbours. Turn every light off to clear the level. Fewer moves earn more stars: matching the par gives three. Use Hint to highlight a useful button, Undo to take back a press, or Restart to start the level again.", "controls": [{"input": "Tap / Click", "action": "Press a button"}, {"input": "Arrow keys + Space", "action": "Move and press"}, {"input": "Z", "action": "Undo"}, {"input": "Esc / P", "action": "Pause"}], "tips": ["Pressing a button twice undoes it, so each button needs at most one press.", "The order of presses does not matter, only which buttons you press.", "Chase the lights: press the button below every lit light, row by row, down to the bottom.", "A hint costs one move, so use it wisely if you want three stars."]};</script>
-  <script src="kit.js"></script>
-  <script src="art.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
