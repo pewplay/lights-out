@@ -1,197 +1,573 @@
 // ================================================================
-//  LIGHTS OUT — PewPlay
-//  @bg #14161c
-//  @accent #ffcf4a
-//  @files art.js
-//  Pannello di pulsanti luminosi: premerne uno inverte lui e i vicini.
-//  Spegni tutto con meno mosse possibile. 100 livelli, 5×5 e 7×7.
+//  LIGHTS OUT — PewPlay (originale PewPlay, revisionato 14/12/2026)
+//  Mantenuti: pannelli 5x5 e 7x7, livelli infiniti generati con lo
+//  stesso seed (stessi livelli di prima), stelle 3/2/1 con par e
+//  par+3, hint che costa 1 mossa, undo, chiavi vecchie
+//  lights-out:size/lv-<taglia>/stars-<taglia>/played/muted.
+//  Nuovi: guscio pp-start/pp-panel, tavola DOM accessibile
+//  (acceso = stella, spento = anello, mai solo colore), tema
+//  chiaro/scuro, Continue con salvataggio automatico, selezione
+//  livelli sbloccati, tastiera completa, pausa vera.
+//  Fix: par ora esatto (minimo vero su GF(2) enumerando il nucleo;
+//  prima la soluzione particolare poteva sovrastimarlo), hint
+//  ripetuto sulla stessa posizione non costa di nuovo, undo con
+//  pulsante e con Z si comportano uguale (prima il pulsante
+//  aggiungeva una mossa, Z no).
 // ================================================================
 (function () {
   'use strict';
-  const { clamp, sfx, store } = PP;
-  const A = PP.art;
+  var $ = function (id) { return document.getElementById(id); };
+  var startEl = $('start'), overlayEl = $('overlay'), hudEl = $('hud'),
+      cornerEl = $('corner'), barEl = $('bar'), msgEl = $('msg'),
+      srEl = $('sr-status'), stageEl = $('stage'), boardEl = $('board'),
+      levelGridEl = $('level-grid');
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const GAME_ID = 'lights-out';
-  const SIZES = [{ label: '5 × 5', desc: 'The classic panel', n: 5 }, { label: '7 × 7', desc: 'A bigger, trickier panel', n: 7 }];
+  var SIZES = [
+    { label: '5 × 5', n: 5 },
+    { label: '7 × 7', n: 7 }
+  ];
 
-  let sizeIdx = 0;
-  let N, on, level, moves, par, solvedT, hintCell, glow, history, time;
-  let geo = {}, btns = {};
+  // ── salvataggi (prefisso gioco; vecchie chiavi intatte) ──
+  var store = {
+    get: function (k, fb) {
+      try { var v = localStorage.getItem('lights-out:' + k); return v === null ? fb : JSON.parse(v); }
+      catch (e) { return fb; }
+    },
+    set: function (k, v) { try { localStorage.setItem('lights-out:' + k, JSON.stringify(v)); } catch (e) { /* pieno */ } },
+    del: function (k) { try { localStorage.removeItem('lights-out:' + k); } catch (e) { /* ok */ } }
+  };
+  var muted = !!store.get('muted', false);
 
+  // ── audio da codice ──
+  var ac = null;
+  function tone(freq, dur, type, vol, slideTo) {
+    if (muted) return;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(vol || 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur);
+    } catch (e) { /* niente audio */ }
+  }
+  function winSound() { [523, 659, 784, 1047].forEach(function (f, i) { setTimeout(function () { tone(f, 0.22, 'triangle', 0.1); }, i * 120); }); }
+
+  // ── stato ──
+  var sizeIdx = 0, N = 5, level = 1, on = [], moves = 0, par = 0;
+  var history = [], hintCell = -1, hintKey = '', time = 0, cursor = 0;
+  var state = 'menu'; // menu | playing | paused | over
+  var overlayKind = ''; // pause | win | levels
+  var msgTimer = 0, suppressSave = false, resetArmed = false;
+  var cells = [];
+
+  var fmt = function (s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+  var litCount = function () { return on.reduce(function (a, b) { return a + b; }, 0); };
+  var coord = function (i) { return 'row ' + (Math.floor(i / N) + 1) + ', column ' + (i % N + 1); };
+
+  // rng identico all'originale (art.js): stessi livelli con lo stesso seed
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = (s + 0x6D2B79F5) >>> 0;
+      var t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
   function press(b, i) {
-    const x = i % N, y = (i / N) | 0;
+    var x = i % N, y = Math.floor(i / N);
     b[i] ^= 1;
-    if (x > 0) b[i - 1] ^= 1; if (x < N - 1) b[i + 1] ^= 1;
-    if (y > 0) b[i - N] ^= 1; if (y < N - 1) b[i + N] ^= 1;
+    if (x > 0) b[i - 1] ^= 1;
+    if (x < N - 1) b[i + 1] ^= 1;
+    if (y > 0) b[i - N] ^= 1;
+    if (y < N - 1) b[i + N] ^= 1;
   }
-  // risolve su GF(2): restituisce l'elenco minimo di pulsanti (o null)
-  function solve(b) {
-    const M = N * N, rows = [];
-    for (let i = 0; i < M; i++) { const r = new Uint8Array(M + 1); const t = new Uint8Array(M); press(t, i); for (let j = 0; j < M; j++) r[j] = t[j]; rows.push(r); }
-    // trasposta: la riga j dice quali pulsanti influenzano la cella j
-    const eq = [];
-    for (let j = 0; j < M; j++) { const r = new Uint8Array(M + 1); for (let i = 0; i < M; i++) r[i] = rows[i][j]; r[M] = b[j]; eq.push(r); }
-    const where = new Array(M).fill(-1);
-    let row = 0;
-    for (let col = 0; col < M && row < M; col++) {
-      let sel = -1; for (let r = row; r < M; r++) if (eq[r][col]) { sel = r; break; }
+  // Soluzione di peso minimo su GF(2): eliminazione di Gauss-Jordan
+  // piu' enumerazione del nucleo (dimensione 2 sul 5x5, 0 sul 7x7).
+  function solveExact(b) {
+    var M = N * N, i, j, r, c;
+    var rows = [];
+    for (i = 0; i < M; i++) { var t = new Uint8Array(M); press(t, i); rows.push(t); }
+    var eq = [];
+    for (j = 0; j < M; j++) {
+      var row = new Uint8Array(M + 1);
+      for (i = 0; i < M; i++) row[i] = rows[i][j];
+      row[M] = b[j];
+      eq.push(row);
+    }
+    var where = new Array(M).fill(-1);
+    r = 0;
+    for (c = 0; c < M && r < M; c++) {
+      var sel = -1;
+      for (i = r; i < M; i++) if (eq[i][c]) { sel = i; break; }
       if (sel < 0) continue;
-      [eq[row], eq[sel]] = [eq[sel], eq[row]];
-      where[col] = row;
-      for (let r = 0; r < M; r++) if (r !== row && eq[r][col]) for (let k = col; k <= M; k++) eq[r][k] ^= eq[row][k];
-      row++;
+      var tmp = eq[r]; eq[r] = eq[sel]; eq[sel] = tmp;
+      where[c] = r;
+      for (i = 0; i < M; i++) {
+        if (i !== r && eq[i][c]) for (j = c; j <= M; j++) eq[i][j] ^= eq[r][j];
+      }
+      r++;
     }
-    for (let r = row; r < M; r++) if (eq[r][M]) return null;
-    const x = new Uint8Array(M);
-    for (let c = 0; c < M; c++) if (where[c] >= 0) x[c] = eq[where[c]][M];
-    return [...x.keys()].filter(i => x[i]);
+    for (i = r; i < M; i++) if (eq[i][M]) return null;
+    var base = new Uint8Array(M);
+    for (c = 0; c < M; c++) if (where[c] >= 0) base[c] = eq[where[c]][M];
+    var basis = [];
+    for (c = 0; c < M; c++) {
+      if (where[c] >= 0) continue;
+      var v = new Uint8Array(M);
+      v[c] = 1;
+      for (j = 0; j < M; j++) if (where[j] >= 0 && eq[where[j]][c]) v[j] = 1;
+      basis.push(v);
+    }
+    var best = null, bestWeight = Infinity;
+    var combos = 1 << Math.min(basis.length, 20);
+    for (var mask = 0; mask < combos; mask++) {
+      var x = base.slice(), w = 0;
+      for (i = 0; i < basis.length; i++) {
+        if (mask & (1 << i)) for (j = 0; j < M; j++) x[j] ^= basis[i][j];
+      }
+      for (j = 0; j < M; j++) w += x[j];
+      if (w < bestWeight) { bestWeight = w; best = x; }
+    }
+    var presses = [];
+    for (j = 0; j < M; j++) if (best[j]) presses.push(j);
+    return { presses: presses, par: bestWeight };
   }
 
-  function load(lv) {
-    level = lv; N = SIZES[sizeIdx].n;
-    const r = A.rng(lv * 7919 + sizeIdx * 131);
-    on = new Uint8Array(N * N);
-    const presses = Math.min(N * N - 2, 3 + Math.floor(lv * 0.6));
-    const picked = new Set();
-    while (picked.size < presses) picked.add(Math.floor(r() * N * N));
-    for (const i of picked) press(on, i);
-    if (!on.some(Boolean)) press(on, (N * N) >> 1);
-    par = Math.min(picked.size, solve(on).length);
-    moves = 0; solvedT = 0; hintCell = -1; history = []; time = 0;
-    glow = Array.from(on, v => v);
-  }
-  function start() {
+  function generate(lv) {
     N = SIZES[sizeIdx].n;
-    load(store.get(`lv-${sizeIdx}`, 1));
-    store.set('played', store.get('played', 0) + 1);
-  }
-  function tap(i) {
-    if (solvedT) return;
-    history.push(on.slice());
-    press(on, i); moves++; hintCell = -1;
-    sfx.tone(on[i] ? 520 : 330, 0.05, 'square', 0.05); sfx.noise(0.02, 0.05, 4000);
-    if (!on.some(Boolean)) win();
-  }
-  function win() {
-    solvedT = 0.001;
-    const stars = moves <= par ? 3 : moves <= par + 3 ? 2 : 1;
-    const key = `stars-${sizeIdx}`, all = store.get(key, {});
-    all[level] = Math.max(all[level] || 0, stars); store.set(key, all);
-    store.set(`lv-${sizeIdx}`, Math.max(store.get(`lv-${sizeIdx}`, 1), level + 1));
-    sfx.win();
-    PP.game.overDelay = 1200;
-    PP.result({ title: `Level ${level} cleared`, score: '★'.repeat(stars) + '☆'.repeat(3 - stars), label: stars === 3 ? 'perfect!' : `par is ${par} moves`, record: false,
-      stats: [{ label: 'Moves', value: moves }, { label: 'Par', value: par }],
-      buttons: [{ label: 'Next level', onClick: () => { PP.hideMenu(); PP.state = 'playing'; load(level + 1); } }] });
-  }
-
-  // ── DISEGNO ─────────────────────────────────────
-  function layout() {
-    const W = PP.W, H = PP.H, top = 60, side = W / H > 1.3;
-    const k = 1 + 0.7 / N;
-    const size = Math.min((side ? W - 280 : W - 30) / k, (H - top - (side ? 24 : 100)) / k, 620);
-    geo = { W, H, size, x0: (W - size) / 2, y0: top + (H - top - (side ? 24 : 100) - size) / 2, side };
-    geo.c = size / N;
-  }
-  function draw(ctx, W, H) {
-    if (!N) N = SIZES[sizeIdx].n;
-    layout();
-    ctx.fillStyle = '#121418'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = A.pat(ctx, 'leather', { color: '#1d2027', seed: 3 }); ctx.fillRect(0, 0, W, H);
-    A.vignette(ctx, W, H, 0.7);
-    const { x0, y0, size, c } = geo;
-    // pannello in metallo spazzolato con viti
-    const m = c * 0.35;
-    A.drop(ctx, 30, 14, 0.7, () => { ctx.fillStyle = '#7d858f'; ctx.beginPath(); ctx.roundRect(x0 - m, y0 - m, size + 2 * m, size + 2 * m, 18); ctx.fill(); });
-    ctx.save(); ctx.beginPath(); ctx.roundRect(x0 - m, y0 - m, size + 2 * m, size + 2 * m, 18); ctx.clip();
-    A.fillTex(ctx, 'metal', { color: '#8b939c' }, x0 - m, y0 - m, size + 2 * m, size + 2 * m);
-    const sh = ctx.createLinearGradient(x0, y0 - m, x0 + size, y0 + size + m); sh.addColorStop(0, 'rgba(255,255,255,.25)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,.25)');
-    ctx.fillStyle = sh; ctx.fillRect(x0 - m, y0 - m, size + 2 * m, size + 2 * m);
-    ctx.restore();
-    for (const [sx, sy] of [[x0 - m * 0.5, y0 - m * 0.5], [x0 + size + m * 0.5, y0 - m * 0.5], [x0 - m * 0.5, y0 + size + m * 0.5], [x0 + size + m * 0.5, y0 + size + m * 0.5]]) {
-      A.ball(ctx, sx, sy, Math.max(3, m * 0.22), '#9aa2ab', { spec: true }); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx - m * 0.15, sy); ctx.lineTo(sx + m * 0.15, sy); ctx.stroke();
+    var r = rng(lv * 7919 + sizeIdx * 131);
+    on = new Array(N * N).fill(0);
+    var presses = Math.min(N * N - 2, 3 + Math.floor(lv * 0.6));
+    var picked = {};
+    var count = 0;
+    while (count < presses) {
+      var i = Math.floor(r() * N * N);
+      if (!picked[i]) { picked[i] = 1; count++; }
     }
-    if (!on) return;
-    for (let i = 0; i < N * N; i++) {
-      const x = i % N, y = (i / N) | 0, bx = x0 + x * c + c * 0.08, by = y0 + y * c + c * 0.08, bw = c * 0.84;
-      const g = glow[i];
-      // incavo
-      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.roundRect(bx - 2, by - 1, bw + 4, bw + 4, bw * 0.2); ctx.fill();
-      // vetro del pulsante
-      const lit = A.mix('#3a2b12', '#ffcf4a', g);
-      const gr = ctx.createRadialGradient(bx + bw * 0.5, by + bw * 0.45, bw * 0.05, bx + bw / 2, by + bw / 2, bw * 0.75);
-      gr.addColorStop(0, A.mix('#4a3a22', '#fff6c8', g)); gr.addColorStop(0.6, lit); gr.addColorStop(1, A.shade(lit, -0.45));
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.roundRect(bx, by, bw, bw, bw * 0.18); ctx.fill();
-      if (g > 0.05) A.glow(ctx, bx + bw / 2, by + bw / 2, bw * 1.1, '#ffb43a', g * 0.35);
-      // riflesso del vetro
-      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.roundRect(bx + bw * 0.1, by + bw * 0.08, bw * 0.8, bw * 0.28, bw * 0.12); ctx.fill();
-      if (i === hintCell && Math.sin(PP.time * 8) > 0) { ctx.strokeStyle = '#6fe0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(bx - 3, by - 3, bw + 6, bw + 6, bw * 0.22); ctx.stroke(); }
+    Object.keys(picked).forEach(function (k) { press(on, +k); });
+    if (!on.some(Boolean)) press(on, Math.floor(N * N / 2));
+    par = solveExact(on).par;
+  }
+
+  // ── tavola DOM ──
+  function buildBoard() {
+    boardEl.innerHTML = '';
+    boardEl.style.gridTemplateColumns = 'repeat(' + N + ', 1fr)';
+    boardEl.style.gridTemplateRows = 'repeat(' + N + ', 1fr)';
+    cells = [];
+    for (var i = 0; i < N * N; i++) {
+      (function (i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cell dark';
+        b.dataset.i = i;
+        b.tabIndex = i === cursor ? 0 : -1;
+        b.addEventListener('click', function () { cursor = i; pressCell(i); });
+        b.addEventListener('focus', function () { cursor = i; syncTab(); });
+        boardEl.appendChild(b);
+        cells.push(b);
+      })(i);
     }
-    PP.drawFx();
-    PP.text(`Level ${level}`, 14, 24, 17, '#fff', 'left', 850);
-    PP.text(`${moves} moves · par ${par} · ${SIZES[sizeIdx].label.replace(/ /g, '')}`, 14, 44, 11.5, 'rgba(255,255,255,.7)', 'left', 650);
-    const bx = geo.side ? x0 + size + m + 30 : W / 2 - 160, by = geo.side ? H / 2 - 70 : y0 + size + m + 18;
-    const st = geo.side ? [0, 54] : [110, 0];
-    btns.undo = A.button(ctx, bx, by, 100, 42, 'Undo', { disabled: !history.length || !!solvedT });
-    btns.hint = A.button(ctx, bx + st[0], by + st[1], 100, 42, 'Hint', { disabled: !!solvedT });
-    btns.reset = A.button(ctx, bx + st[0] * 2, by + st[1] * 2, 100, 42, 'Restart', { disabled: !!solvedT || !moves });
-    A.grain(ctx, W, H, 0.04);
+    render();
+  }
+  function syncTab() {
+    cells.forEach(function (b, i) { b.tabIndex = i === cursor ? 0 : -1; });
+  }
+  function render() {
+    cells.forEach(function (b, i) {
+      var lit = !!on[i];
+      b.className = 'cell ' + (lit ? 'lit' : 'dark') + (i === hintCell ? ' hint' : '');
+      b.textContent = lit ? '★' : '○';
+      b.setAttribute('aria-label', 'Button ' + coord(i) + ', ' + (lit ? 'lit' : 'dark') +
+        (i === hintCell ? ', suggested by the hint' : '') + '. Press to flip it and its neighbours.');
+      b.setAttribute('aria-pressed', lit ? 'true' : 'false');
+    });
+    updateHud();
+  }
+  function updateHud() {
+    $('hud-level').textContent = 'Level ' + level + ' · ' + SIZES[sizeIdx].label.replace(/ /g, '');
+    $('hud-moves').textContent = moves + (moves === 1 ? ' move' : ' moves') + ' · par ' + par;
+    $('hud-lit').textContent = '★ ' + litCount() + ' lit';
+    $('hud-time').textContent = fmt(time);
+    $('btn-undo').disabled = !history.length || state !== 'playing';
+    $('btn-hint').disabled = state !== 'playing';
+    $('btn-restart').disabled = state !== 'playing' || (!moves && !history.length);
+  }
+  function announce(text) { srEl.textContent = text; }
+  function showMsg(text) {
+    msgEl.textContent = text;
+    msgEl.classList.remove('hidden');
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(function () { msgEl.classList.add('hidden'); }, 3400);
   }
 
-  function pointerDown(p) {
-    if (!on) return;
-    if (A.hit(p, btns.undo)) { const h = history.pop(); if (h) { on = h; moves++; } return; }
-    if (A.hit(p, btns.hint)) { const s = solve(on); if (s && s.length) { hintCell = s[0]; moves += 1; } return; }
-    if (A.hit(p, btns.reset)) { const lv = level; load(lv); return; }
-    const x = Math.floor((p.x - geo.x0) / geo.c), y = Math.floor((p.y - geo.y0) / geo.c);
-    if (x >= 0 && y >= 0 && x < N && y < N) tap(y * N + x);
-  }
-  let cursor = 0;
-  function keyDown(code) {
-    if (!on) return;
-    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N }[code];
-    if (d) { const n = cursor + d; if (n >= 0 && n < N * N && !(Math.abs(d) === 1 && ((n / N) | 0) !== ((cursor / N) | 0))) cursor = n; hintCell = cursor; return; }
-    if (code === 'Space' || code === 'Enter') tap(cursor);
-    if (code === 'KeyZ') { const h = history.pop(); if (h) on = h; }
-  }
-  function update(dt) {
-    if (!on) return;
-    time += dt;
-    for (let i = 0; i < on.length; i++) glow[i] += (on[i] - glow[i]) * Math.min(1, dt * 14);
-    if (solvedT) solvedT += dt;
-  }
-
-  function demo(n) {
-    sizeIdx = n === 2 ? 1 : 0; N = SIZES[sizeIdx].n;
-    load([1, 7, 23, 3][n]);
-    if (n === 3) hintCell = solve(on)[0];
-    moves = [0, 4, 9, 1][n];
-    glow = Array.from(on, v => v);
-  }
-
-  function icon(c, S) {
-    c.fillStyle = '#7d858f'; c.fillRect(0, 0, S, S);
-    A.fillTex(c, 'metal', { color: '#8b939c' }, 0, 0, S, S);
-    const n = 3, cs = S / 3.4, o = (S - cs * 3) / 2;
-    const pat = [1, 0, 1, 0, 1, 0, 1, 1, 0];
-    pat.forEach((v, i) => {
-      const x = o + (i % n) * cs + cs * 0.08, y = o + Math.floor(i / n) * cs + cs * 0.08, w = cs * 0.84;
-      const lit = v ? '#ffcf4a' : '#3a2b12';
-      const g = c.createRadialGradient(x + w / 2, y + w * 0.45, 2, x + w / 2, y + w / 2, w * 0.75); g.addColorStop(0, v ? '#fff6c8' : '#4a3a22'); g.addColorStop(1, A.shade(lit, -0.4));
-      c.fillStyle = g; c.beginPath(); c.roundRect(x, y, w, w, w * 0.18); c.fill();
-      if (v) A.glow(c, x + w / 2, y + w / 2, w, '#ffb43a', 0.4);
+  // ── salvataggio automatico / Continue ──
+  function save() {
+    if (suppressSave || state === 'menu' || state === 'over') return;
+    store.set('save', {
+      sizeIdx: sizeIdx, level: level, on: on.slice(), moves: moves, par: par,
+      time: Math.floor(time),
+      history: history.slice(-80).map(function (h) { return { on: h.on.slice(), moves: h.moves }; })
     });
   }
+  function loadSave() {
+    var sv = store.get('save', null);
+    if (!sv || (sv.sizeIdx !== 0 && sv.sizeIdx !== 1)) return null;
+    var n = SIZES[sv.sizeIdx].n;
+    if (!Array.isArray(sv.on) || sv.on.length !== n * n || !sv.on.some(Boolean)) return null;
+    return sv;
+  }
 
-  PP.run({
-    id: GAME_ID,
-    title: 'Lights Out',
-    intro: 'Pressing a button switches it and its four neighbours on or off.\nTurn every light off — in as few moves as you can.',
-    stats: () => { const all = store.get(`stars-${sizeIdx}`, {}); return [{ label: 'Level', value: store.get(`lv-${sizeIdx}`, 1), hi: true }, { label: 'Stars', value: Object.values(all).reduce((a, b) => a + b, 0) }]; },
-    choices: () => [{ label: 'Panel', style: 'cards', value: sizeIdx, options: SIZES, onChange: i => { sizeIdx = i; store.set('size', i); N = SIZES[i].n; on = null; PP.showMain(); } }],
-    menuButtons: () => (store.get(`lv-${sizeIdx}`, 1) > 1 ? [{ label: 'Restart from level 1', onClick: () => { store.set(`lv-${sizeIdx}`, 1); PP.showMain(); } }] : []),
-    pauseText: () => `Level ${level} · ${moves} moves`,
-    init() { sizeIdx = store.get('size', 0); N = SIZES[sizeIdx].n; },
-    start, update, draw, pointerDown, keyDown, demo, icon,
+  function enterGame() {
+    state = 'playing';
+    overlayKind = '';
+    startEl.classList.add('hidden');
+    overlayEl.classList.add('hidden');
+    hudEl.classList.remove('hidden');
+    cornerEl.classList.remove('hidden');
+    barEl.classList.remove('hidden');
+    stageEl.classList.remove('hidden');
+    buildBoard();
+  }
+  function startLevel(lv, countPlayed) {
+    level = Math.max(1, lv | 0);
+    generate(level);
+    moves = 0; history = []; hintCell = -1; hintKey = ''; time = 0; cursor = 0;
+    store.set('size', sizeIdx);
+    if (countPlayed) store.set('played', store.get('played', 0) + 1);
+    enterGame();
+    save();
+    announce('Level ' + level + ' on the ' + SIZES[sizeIdx].label + ' panel. ' +
+      litCount() + ' lights on, par ' + par + ' moves. Turn every light off.');
+  }
+  function continueGame() {
+    var sv = loadSave();
+    if (!sv) return;
+    sizeIdx = sv.sizeIdx;
+    level = sv.level;
+    N = SIZES[sizeIdx].n;
+    on = sv.on.slice();
+    moves = sv.moves || 0;
+    time = sv.time || 0;
+    history = (sv.history || []).filter(function (h) { return h && Array.isArray(h.on) && h.on.length === N * N; });
+    par = sv.par || solveExact(on).par; // par del livello salvato con la partita
+    hintCell = -1; hintKey = ''; cursor = 0;
+    store.set('played', store.get('played', 0) + 1);
+    enterGame();
+    announce('Continued level ' + level + '. ' + litCount() + ' lights on, ' + moves + ' moves so far.');
+  }
+
+  function pressCell(i) {
+    if (state !== 'playing') return;
+    history.push({ on: on.slice(), moves: moves });
+    if (history.length > 200) history.shift();
+    press(on, i);
+    moves++;
+    hintCell = -1;
+    tone(on[i] ? 520 : 330, 0.06, 'square', 0.045);
+    render();
+    if (!on.some(Boolean)) { win(); return; }
+    announce(litCount() + ' lights still on. ' + moves + ' moves, par ' + par + '.');
+    save();
+  }
+  function undo() {
+    if (state !== 'playing' || !history.length) return;
+    var h = history.pop();
+    on = h.on.slice();
+    moves = h.moves;
+    hintCell = -1;
+    tone(262, 0.07, 'triangle', 0.06);
+    render();
+    showMsg('Press taken back. ' + litCount() + ' lights on, ' + moves + ' moves.');
+    announce('Undone. ' + litCount() + ' lights on.');
+    save();
+  }
+  function hint() {
+    if (state !== 'playing') return;
+    var sol = solveExact(on);
+    if (!sol || !sol.presses.length) return;
+    var key = on.join('');
+    hintCell = sol.presses[0];
+    if (key !== hintKey) {
+      hintKey = key;
+      moves += 1;
+      showMsg('Hint: press ' + coord(hintCell) + ' (★ ringed). It cost 1 move; ' +
+        sol.par + ' presses can finish from here.');
+    } else {
+      showMsg('Same hint: press ' + coord(hintCell) + '. No extra cost.');
+    }
+    tone(880, 0.09, 'sine', 0.06);
+    render();
+    announce('Hint: press the button at ' + coord(hintCell) + '.');
+    save();
+  }
+  function restart() {
+    if (state !== 'playing' && state !== 'paused') return;
+    var lv = level;
+    startLevel(lv, false);
+    showMsg('Level ' + lv + ' restarted. Par ' + par + ' moves.');
+  }
+
+  function win() {
+    state = 'over';
+    var stars = moves <= par ? 3 : moves <= par + 3 ? 2 : 1;
+    var key = 'stars-' + sizeIdx;
+    var all = store.get(key, {});
+    var prevBest = all[level] || 0;
+    all[level] = Math.max(prevBest, stars);
+    store.set(key, all);
+    store.set('lv-' + sizeIdx, Math.max(store.get('lv-' + sizeIdx, 1), level + 1));
+    store.del('save');
+    winSound();
+    confetti();
+    announce('Level ' + level + ' cleared in ' + moves + ' moves. ' + stars + ' of 3 stars.');
+    updateHud();
+    setTimeout(function () { showWin(stars, prevBest); }, reduced ? 0 : 650);
+  }
+  function confetti() {
+    if (reduced) return;
+    var box = $('confetti');
+    box.innerHTML = '';
+    var colors = ['#ffcf4a', '#6fe0ff', '#ff8a5c', '#8bd450', '#c792ff'];
+    for (var i = 0; i < 42; i++) {
+      var s = document.createElement('span');
+      s.style.left = Math.random() * 100 + 'vw';
+      s.style.background = colors[i % colors.length];
+      s.style.animationDuration = 1.6 + Math.random() * 1.4 + 's';
+      s.style.animationDelay = Math.random() * 0.35 + 's';
+      box.appendChild(s);
+    }
+    setTimeout(function () { box.innerHTML = ''; }, 3600);
+  }
+
+  // ── pannelli ──
+  function showOverlay(kind, eyebrow, title, text, primary, secondary) {
+    overlayKind = kind;
+    $('ov-title').textContent = eyebrow;
+    $('ov-name').textContent = title;
+    $('ov-text').textContent = text;
+    var p = $('ov-primary'), s = $('ov-secondary');
+    p.textContent = primary.label;
+    p.onclick = primary.onClick;
+    if (secondary) {
+      s.classList.remove('hidden');
+      s.textContent = secondary.label;
+      s.onclick = secondary.onClick;
+    } else {
+      s.classList.add('hidden');
+      s.onclick = null;
+    }
+    levelGridEl.classList.toggle('hidden', kind !== 'levels');
+    overlayEl.classList.remove('hidden');
+    p.focus();
+  }
+  function hideOverlay() {
+    overlayEl.classList.add('hidden');
+    overlayKind = '';
+  }
+  function pause() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    save();
+    showOverlay('pause', 'Paused', 'Lights Out',
+      'Level ' + level + ' · ' + moves + ' moves · par ' + par + ' · ' + litCount() + ' lights on · ' + fmt(time) + '.',
+      { label: 'Resume', onClick: resume },
+      { label: 'Restart level', onClick: restart });
+    updateHud();
+  }
+  function resume() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideOverlay();
+    updateHud();
+    if (cells[cursor]) cells[cursor].focus();
+  }
+  function showWin(stars, prevBest) {
+    var starText = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    showOverlay('win', 'Level ' + level + ' cleared', starText,
+      moves + (moves === 1 ? ' move' : ' moves') + ' · par ' + par + ' · ' + fmt(time) +
+      (stars === 3 ? ' — perfect, par matched!' : stars === 2 ? ' — close to par.' : ' — cleared. Par is ' + par + ' moves.') +
+      (prevBest && stars > prevBest ? ' New best for this level.' : ''),
+      { label: 'Next level', onClick: function () { startLevel(level + 1, false); } },
+      { label: 'Replay level', onClick: function () { startLevel(level, false); } });
+  }
+  function showLevels() {
+    if (state === 'playing') state = 'paused';
+    resetArmed = false;
+    var unlocked = Math.max(store.get('lv-' + sizeIdx, 1), level);
+    var all = store.get('stars-' + sizeIdx, {});
+    levelGridEl.innerHTML = '';
+    for (var lv = 1; lv <= unlocked; lv++) {
+      (function (lv) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'level-btn' + (lv === level ? ' current' : '');
+        var st = all[lv] || 0;
+        b.innerHTML = lv + '<small>' + ('★'.repeat(st) + '☆'.repeat(3 - st)) + '</small>';
+        b.setAttribute('aria-label', 'Play level ' + lv + (st ? ', ' + st + ' of 3 stars' : ', not cleared yet'));
+        b.addEventListener('click', function () { startLevel(lv, false); });
+        levelGridEl.appendChild(b);
+      })(lv);
+    }
+    showOverlay('levels', SIZES[sizeIdx].label + ' panel', 'Levels',
+      'Levels up to ' + unlocked + ' are unlocked. Stars are kept per level.',
+      { label: 'Back to level ' + level, onClick: resume },
+      {
+        label: 'Restart progress…',
+        onClick: function () {
+          if (!resetArmed) {
+            resetArmed = true;
+            $('ov-secondary').textContent = 'Tap again to erase ' + SIZES[sizeIdx].label + ' progress';
+            return;
+          }
+          store.set('lv-' + sizeIdx, 1);
+          store.set('stars-' + sizeIdx, {});
+          store.del('save');
+          startLevel(1, false);
+          showMsg(SIZES[sizeIdx].label + ' progress restarted from level 1.');
+        }
+      });
+    var cur = levelGridEl.querySelector('.current');
+    if (cur) cur.scrollIntoView({ block: 'center' });
+  }
+  function toMenu() {
+    if (state === 'playing' || state === 'paused') save();
+    state = 'menu';
+    hideOverlay();
+    hudEl.classList.add('hidden');
+    cornerEl.classList.add('hidden');
+    barEl.classList.add('hidden');
+    stageEl.classList.add('hidden');
+    msgEl.classList.add('hidden');
+    startEl.classList.remove('hidden');
+    refreshStart();
+  }
+  function refreshStart() {
+    var sv = loadSave();
+    var btn = $('btn-continue');
+    if (sv) {
+      btn.classList.remove('hidden');
+      btn.textContent = 'Continue ' + SIZES[sv.sizeIdx].label + ' — level ' + sv.level +
+        ', ' + (sv.moves || 0) + ' moves';
+    } else {
+      btn.classList.add('hidden');
+    }
+    var parts = SIZES.map(function (s, i) {
+      var all = store.get('stars-' + i, {});
+      var stars = Object.values(all).reduce(function (a, b) { return a + b; }, 0);
+      return s.label + ': level ' + store.get('lv-' + i, 1) + ', ' + stars + ' ★';
+    });
+    $('record').textContent = parts.join('  ·  ');
+    $('btn-size-0').textContent = 'Play 5 × 5 · level ' + store.get('lv-0', 1);
+    $('btn-size-1').textContent = 'Play 7 × 7 · level ' + store.get('lv-1', 1);
+  }
+
+  // ── input ──
+  $('btn-size-0').addEventListener('click', function () { sizeIdx = 0; startLevel(store.get('lv-0', 1), true); });
+  $('btn-size-1').addEventListener('click', function () { sizeIdx = 1; startLevel(store.get('lv-1', 1), true); });
+  $('btn-continue').addEventListener('click', continueGame);
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-hint').addEventListener('click', hint);
+  $('btn-restart').addEventListener('click', restart);
+  $('btn-levels').addEventListener('click', showLevels);
+  $('btn-pause').addEventListener('click', pause);
+  $('ov-menu').addEventListener('click', toMenu);
+  var soundBtn = $('btn-sound');
+  function syncSound() {
+    soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  }
+  soundBtn.addEventListener('click', function () {
+    muted = !muted;
+    store.set('muted', muted);
+    syncSound();
+    if (!muted) tone(660, 0.08, 'sine', 0.06);
   });
+  syncSound();
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var code = e.code;
+    if (code === 'KeyM') {
+      muted = !muted; store.set('muted', muted); syncSound();
+      return;
+    }
+    if (state === 'paused' || state === 'over') {
+      if (code === 'Escape' || code === 'KeyP') {
+        if (overlayKind === 'pause' || overlayKind === 'levels') resume();
+      }
+      return;
+    }
+    if (state !== 'playing') return;
+    if (code === 'Escape' || code === 'KeyP') { e.preventDefault(); pause(); return; }
+    if (code === 'KeyZ' || code === 'Backspace') { e.preventDefault(); undo(); return; }
+    if (code === 'KeyH') { e.preventDefault(); hint(); return; }
+    if (code === 'KeyR') { e.preventDefault(); restart(); return; }
+    var d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N }[code];
+    if (d !== undefined) {
+      e.preventDefault();
+      var n = cursor + d;
+      if (n >= 0 && n < N * N && !(Math.abs(d) === 1 && Math.floor(n / N) !== Math.floor(cursor / N))) {
+        cursor = n;
+        syncTab();
+        if (cells[cursor]) cells[cursor].focus();
+      }
+      return;
+    }
+    if ((code === 'Space' || code === 'Enter') && !(document.activeElement && document.activeElement.classList.contains('cell'))) {
+      e.preventDefault();
+      pressCell(cursor);
+    }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && state === 'playing') pause();
+  });
+  window.addEventListener('blur', function () {
+    if (state === 'playing') pause();
+  });
+
+  // tempo: avanza solo in partita (pausa davvero congelata)
+  var lastTick = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    if (state === 'playing') {
+      time += (now - lastTick) / 1000;
+      $('hud-time').textContent = fmt(time);
+    }
+    lastTick = now;
+  }, 250);
+
+  // ── avvio ──
+  sizeIdx = store.get('size', 0) === 1 ? 1 : 0;
+  N = SIZES[sizeIdx].n;
+  refreshStart();
+
+  // gancio per screenshot e prove headless (non salva, non conta partite)
+  function arrange(n) {
+    suppressSave = true;
+    if (n === 1) { sizeIdx = 0; level = 7; generate(7); moves = 3; }
+    else if (n === 2) { sizeIdx = 1; level = 12; generate(12); moves = 9; }
+    else { sizeIdx = 0; level = 23; generate(23); moves = 1; }
+    history = []; hintCell = -1; hintKey = ''; time = 42; cursor = 0;
+    enterGame();
+    if (n === 3) { hintCell = solveExact(on).presses[0]; render(); }
+    suppressSave = false;
+  }
+  window.__lights = {
+    arrange: arrange,
+    state: function () {
+      return {
+        state: state, sizeIdx: sizeIdx, N: N, level: level, moves: moves,
+        par: par, lit: litCount(), on: on.slice(), hintCell: hintCell,
+        history: history.length, time: Math.floor(time)
+      };
+    },
+    solve: function () { return solveExact(on); }
+  };
 })();
