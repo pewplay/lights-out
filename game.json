@@ -1,9 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Lights Out",
-  "description": "Press glowing buttons to switch them and their neighbours, and turn every light off in as few moves as possible. Free in your browser.",
-  "about": "Lights Out is a classic logic puzzle with a simple twist. You face a panel of glowing glass buttons on a brushed metal plate, some lit and some dark. Pressing any button flips it, and also flips the buttons directly above, below, left and right of it. The goal is to switch every light off.\n\nIt sounds easy, but every press changes several lights at once, so lights you have already turned off keep coming back on. The trick is to think in patterns: pressing the same button twice cancels out, the order of presses does not matter, and a smart technique called chasing the lights lets you push the problem down row by row.\n\nEach level is built so that it can always be solved, and comes with a par: the exact minimum number of presses needed to solve it. Match it for three stars. There are endless levels on the classic five-by-five panel and on a bigger seven-by-seven one, and a hint button shows a useful press when you are stuck.",
-  "howToPlay": "Tap a button to flip it and its four neighbours. Turn every light off to clear the level. Fewer moves earn more stars: matching the exact par gives three. Use Hint to highlight a useful button (it costs one move), Undo to take back a press, Restart to start the level again, or Levels to replay an unlocked level.",
+  "description": "Press amber glass buttons on a brushed steel panel to flip them and their neighbours, and turn every light off in as few moves as possible. Free in your browser.",
+  "about": "Lights Out is a classic logic puzzle with a simple twist. You face a panel of glowing amber glass buttons on a brushed steel plate, some lit and some dark. Pressing any button flips it, and also flips the buttons directly above, below, left and right of it. The goal is to switch every light off.\n\nIt sounds easy, but every press changes several lights at once, so lights you have already turned off keep coming back on. The trick is to think in patterns: pressing the same button twice cancels out, the order of presses does not matter, and a smart technique called chasing the lights lets you push the problem down row by row.\n\nEach level is built so that it can always be solved, and comes with a par: the exact minimum number of presses needed to solve it. Match it for three stars. There are endless levels on the classic five-by-five panel and on a bigger seven-by-seven one, and a hint button shows a useful press when you are stuck.",
+  "howToPlay": "Tap a button to flip it and its four neighbours; the scoreboard at the top counts your moves against the par, the lights still lit and your time. Turn every light off to clear the level. Fewer moves earn more stars: matching the exact par gives three. Use the buttons at the bottom — Hint highlights a useful press (it costs one move), Undo takes back a press, Restart starts the level again, Levels replays an unlocked level. The red button at the top right switches fullscreen on and off, also from the menu.",
   "controls": [
     {
       "input": "Tap / Click",
@@ -26,8 +26,12 @@
       "action": "Restart level"
     },
     {
+      "input": "Red button, top right",
+      "action": "Fullscreen on/off, also from the menu"
+    },
+    {
       "input": "Esc / P",
-      "action": "Pause"
+      "action": "Pause (in fullscreen, Esc leaves fullscreen)"
     }
   ],
   "tips": [
@@ -48,6 +52,10 @@
     {
       "question": "What does par mean?",
       "answer": "It is the exact minimum number of presses that can solve the level. Solve it in that many moves or fewer to earn three stars."
+    },
+    {
+      "question": "Can I play Lights Out on a phone or tablet?",
+      "answer": "Yes. Tap the buttons directly; it plays the same in portrait and landscape, with moves, par and time in the scoreboard at the top."
     }
   ],
   "category": "Puzzle",

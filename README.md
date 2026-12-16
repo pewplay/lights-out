@@ -2,11 +2,11 @@
 
 ▶ **[Play Lights Out on PewPlay](https://www.pewplay.com/lights-out/)** — free, in your browser, no download.
 
-Press glowing buttons to switch them and their neighbours, and turn every light off in as few moves as possible. Free in your browser.
+Press amber glass buttons on a brushed steel panel to flip them and their neighbours, and turn every light off in as few moves as possible. Free in your browser.
 
 ## How to play
 
-Tap a button to flip it and its four neighbours. Turn every light off to clear the level. Fewer moves earn more stars: matching the exact par gives three. Use Hint to highlight a useful button (it costs one move), Undo to take back a press, Restart to start the level again, or Levels to replay an unlocked level.
+Tap a button to flip it and its four neighbours; the scoreboard at the top counts your moves against the par, the lights still lit and your time. Turn every light off to clear the level. Fewer moves earn more stars: matching the exact par gives three. Use the buttons at the bottom — Hint highlights a useful press (it costs one move), Undo takes back a press, Restart starts the level again, Levels replays an unlocked level. The red button at the top right switches fullscreen on and off, also from the menu.
 
 | Input | Action |
 |---|---|
@@ -15,7 +15,8 @@ Tap a button to flip it and its four neighbours. Turn every light off to clear t
 | Z | Undo |
 | H | Hint (costs one move) |
 | R | Restart level |
-| Esc / P | Pause |
+| Red button, top right | Fullscreen on/off, also from the menu |
+| Esc / P | Pause (in fullscreen, Esc leaves fullscreen) |
 
 ## Run it locally
 
