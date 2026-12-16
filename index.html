@@ -3,12 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14161c">
+  <meta name="theme-color" content="#2a2118">
   <title>Lights Out</title>
   <script src="ui/pewplay-theme.js"></script>
   <link rel="stylesheet" href="ui/pewplay-ui.css">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="ui/pewplay-estetica.css">
 </head>
 <body>
   <!-- Original PewPlay mark: a brushed panel of glass buttons, some lit. -->
@@ -42,15 +41,31 @@
   <main id="app">
     <p id="sr-status" class="sr-only" aria-live="polite"></p>
 
-    <div id="hud" class="hidden">
-      <span id="hud-level" class="chip">Level 1</span>
-      <span id="hud-moves" class="chip">0 moves · par 3</span>
-      <span id="hud-lit" class="chip">★ 0 lit</span>
-      <span id="hud-time" class="chip">0:00</span>
+    <div id="hud-mode" class="hidden">
+      <div class="mode-name" id="hud-level">Level 1 · 5×5</div>
+      <div class="mode-sub">Turn every light off</div>
     </div>
 
-    <div id="corner" class="hidden">
-      <button id="btn-pause" class="pp-iconbtn" type="button" aria-label="Pause">
+    <div id="scoreboard" class="hidden" aria-live="off">
+      <div class="sb-side left">
+        <div class="sb-name">Moves</div>
+        <div class="sb-score" id="hud-moves">0</div>
+      </div>
+      <div class="sb-mid">
+        <span id="hud-par">PAR 3</span>
+        <span id="hud-lit">★ 0 lit</span>
+      </div>
+      <div class="sb-side right">
+        <div class="sb-name">Time</div>
+        <div class="sb-score" id="hud-time">0:00</div>
+      </div>
+    </div>
+
+    <div class="topbar">
+      <button id="btn-fullscreen" class="pp-iconbtn" type="button" aria-label="Enter fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-pause" class="pp-iconbtn hidden" type="button" aria-label="Pause">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
       </button>
       <button id="btn-sound" class="pp-iconbtn" type="button" aria-label="Sound on" aria-pressed="true">
@@ -79,7 +94,7 @@
           <svg class="pp-icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-lights"/></svg>
           <div>
             <h1 id="start-title" class="pp-start-title">Lights Out</h1>
-            <p class="pp-start-lead">Pressing a button flips it and its four neighbours. Turn every light off, in as few moves as you can.</p>
+            <p class="pp-start-lead">Amber glass buttons on a brushed steel panel: pressing one flips it and its four neighbours. Turn every light off in as few moves as you can — tap the buttons directly, the red button top-right is fullscreen.</p>
           </div>
         </header>
 
@@ -88,7 +103,7 @@
         <div class="pp-modes">
           <article class="pp-mode">
             <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true">
-              <rect width="160" height="90" fill="#3c434d"/>
+              <rect width="160" height="90" fill="#3a2f22"/>
               <g>
                 <rect x="52" y="10" width="16" height="16" rx="4" fill="#ffcf4a"/><rect x="72" y="10" width="16" height="16" rx="4" fill="#232833"/><rect x="92" y="10" width="16" height="16" rx="4" fill="#ffcf4a"/>
                 <rect x="52" y="30" width="16" height="16" rx="4" fill="#232833"/><rect x="72" y="30" width="16" height="16" rx="4" fill="#ffe27a"/><rect x="92" y="30" width="16" height="16" rx="4" fill="#232833"/>
@@ -101,7 +116,7 @@
           </article>
           <article class="pp-mode">
             <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true">
-              <rect width="160" height="90" fill="#2b3038"/>
+              <rect width="160" height="90" fill="#2e251b"/>
               <g>
                 <rect x="46" y="8" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="63" y="8" width="13" height="13" rx="3" fill="#232833"/><rect x="80" y="8" width="13" height="13" rx="3" fill="#ffcf4a"/><rect x="97" y="8" width="13" height="13" rx="3" fill="#232833"/>
                 <rect x="46" y="25" width="13" height="13" rx="3" fill="#232833"/><rect x="63" y="25" width="13" height="13" rx="3" fill="#ffe27a"/><rect x="80" y="25" width="13" height="13" rx="3" fill="#232833"/><rect x="97" y="25" width="13" height="13" rx="3" fill="#ffcf4a"/>
@@ -139,6 +154,5 @@
   </main>
 
   <script src="game.js"></script>
-  <script src="ui/pewplay-estetica.js"></script>
 </body>
 </html>

@@ -17,8 +17,8 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var startEl = $('start'), overlayEl = $('overlay'), hudEl = $('hud'),
-      cornerEl = $('corner'), barEl = $('bar'), msgEl = $('msg'),
+  var startEl = $('start'), overlayEl = $('overlay'), hudEl = $('hud-mode'),
+      scoreEl = $('scoreboard'), pauseBtn = $('btn-pause'), barEl = $('bar'), msgEl = $('msg'),
       srEl = $('sr-status'), stageEl = $('stage'), boardEl = $('board'),
       levelGridEl = $('level-grid');
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -192,7 +192,8 @@
   }
   function updateHud() {
     $('hud-level').textContent = 'Level ' + level + ' · ' + SIZES[sizeIdx].label.replace(/ /g, '');
-    $('hud-moves').textContent = moves + (moves === 1 ? ' move' : ' moves') + ' · par ' + par;
+    $('hud-moves').textContent = moves;
+    $('hud-par').textContent = 'PAR ' + par;
     $('hud-lit').textContent = '★ ' + litCount() + ' lit';
     $('hud-time').textContent = fmt(time);
     $('btn-undo').disabled = !history.length || state !== 'playing';
@@ -230,7 +231,8 @@
     startEl.classList.add('hidden');
     overlayEl.classList.add('hidden');
     hudEl.classList.remove('hidden');
-    cornerEl.classList.remove('hidden');
+    scoreEl.classList.remove('hidden');
+    pauseBtn.classList.remove('hidden');
     barEl.classList.remove('hidden');
     stageEl.classList.remove('hidden');
     buildBoard();
@@ -334,7 +336,7 @@
     if (reduced) return;
     var box = $('confetti');
     box.innerHTML = '';
-    var colors = ['#ffcf4a', '#6fe0ff', '#ff8a5c', '#8bd450', '#c792ff'];
+    var colors = ['#ffcf4a', '#6fe0ff', '#ff8a5c', '#8bd450', '#f2e3c2'];
     for (var i = 0; i < 42; i++) {
       var s = document.createElement('span');
       s.style.left = Math.random() * 100 + 'vw';
@@ -441,7 +443,8 @@
     state = 'menu';
     hideOverlay();
     hudEl.classList.add('hidden');
-    cornerEl.classList.add('hidden');
+    scoreEl.classList.add('hidden');
+    pauseBtn.classList.add('hidden');
     barEl.classList.add('hidden');
     stageEl.classList.add('hidden');
     msgEl.classList.add('hidden');
@@ -493,6 +496,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'Escape' && fsElement()) return; // Esc leaves fullscreen, no pause
     var code = e.code;
     if (code === 'KeyM') {
       muted = !muted; store.set('muted', muted); syncSound();
@@ -542,6 +546,34 @@
     }
     lastTick = now;
   }, 250);
+
+
+  // ── fullscreen: red button in-game, also in the menu ──
+  // iPhone Safari has no element fullscreen: button stays hidden.
+  // If the request is refused (iframe without allowfullscreen) it hides.
+  var btnFs = $('btn-fullscreen');
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    var el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  btnFs.addEventListener('click', function () {
+    try {
+      var pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        var el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(function () { btnFs.classList.add('hidden'); });
+    } catch (err) { btnFs.classList.add('hidden'); }
+    btnFs.blur();
+  });
 
   // ── avvio ──
   sizeIdx = store.get('size', 0) === 1 ? 1 : 0;
