@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Lights Out",
-  "description": "Press amber glass buttons on a brushed steel panel to flip them and their neighbours, and turn every light off in as few moves as possible. Free in your browser.",
+  "seoTitle": "Lights Out: Free Online Logic Puzzle Game",
+  "description": "Lights Out is a free online logic puzzle: press buttons to flip them and their neighbours until every light is off, in as few moves as possible.",
   "about": "Lights Out is a classic logic puzzle with a simple twist. You face a panel of glowing amber glass buttons on a brushed steel plate, some lit and some dark. Pressing any button flips it, and also flips the buttons directly above, below, left and right of it. The goal is to switch every light off.\n\nIt sounds easy, but every press changes several lights at once, so lights you have already turned off keep coming back on. The trick is to think in patterns: pressing the same button twice cancels out, the order of presses does not matter, and a smart technique called chasing the lights lets you push the problem down row by row.\n\nEach level is built so that it can always be solved, and comes with a par: the exact minimum number of presses needed to solve it. Match it for three stars. There are endless levels on the classic five-by-five panel and on a bigger seven-by-seven one, and a hint button shows a useful press when you are stuck.",
-  "howToPlay": "Tap a button to flip it and its four neighbours; the scoreboard at the top counts your moves against the par, the lights still lit and your time. Turn every light off to clear the level. Fewer moves earn more stars: matching the exact par gives three. Use the buttons at the bottom — Hint highlights a useful press (it costs one move), Undo takes back a press, Restart starts the level again, Levels replays an unlocked level. The red button at the top right switches fullscreen on and off, also from the menu.",
+  "howToPlay": "In Lights Out, your goal is to switch off every light on the panel. Tap a button to flip it along with its neighbours above, below, left and right. Lit buttons turn dark and dark ones light up. Levels come on five-by-five and seven-by-seven panels, and each can be solved.\n\nYou clear a level when no lights remain. Fewer moves earn more stars, and matching the par, which is the minimum number of presses, earns three. The game tracks your moves, lights left and time. Hint highlights a useful press but costs one move. Undo takes back a press, Restart begins the level again and Levels lets you replay any unlocked level.",
   "controls": [
     {
       "input": "Tap / Click",
@@ -41,6 +42,14 @@
     "A hint costs one move, so use it wisely if you want three stars."
   ],
   "faq": [
+    {
+      "question": "How do you solve Lights Out?",
+      "answer": "Try chasing the lights: press the button below each lit light, working row by row to the bottom. Remember that pressing a button twice cancels out and press order does not matter."
+    },
+    {
+      "question": "What are the rules of Lights Out?",
+      "answer": "Every press toggles the chosen button and the ones directly above, below and beside it. The level is complete once all lights are off, ideally within par."
+    },
     {
       "question": "Is Lights Out free to play?",
       "answer": "Yes. Lights Out is free and runs in your browser with no download or account."
